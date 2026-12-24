@@ -20,11 +20,13 @@ A local Windows dashboard for selecting and running local GGUF models with **lla
 - Also accepts a full path to a GGUF outside the library
 - Shows CPU and available RAM
 - Configurable context length, CPU threads, GPU layers and server port
+- Conservative defaults for low-memory computers (2K context; CPU-only by default)
+- RAM-aware suggested context: 2048 for systems up to 10GB RAM, 4096 otherwise
 - Starts/stops llama.cpp's `llama-server`
 - Local chat UI using the OpenAI-compatible chat-completions endpoint
 - Local API base URL: `http://127.0.0.1:8081/v1` by default
 
 ## Model size
-There is no hard-coded model-size limit. Any GGUF accepted by the installed llama.cpp build can be selected. Whether it fits depends on available RAM/VRAM, quantization, context/KV cache, model architecture and OS overhead. The displayed estimate is only a rough heuristic, not a guarantee.
+There is no hard-coded model-size limit. Any GGUF accepted by the installed llama.cpp build can be selected. Whether it fits depends on available RAM/VRAM, quantization, context/KV cache, model architecture and OS overhead. The displayed estimate is only a rough, conservative heuristic, not a guarantee. On an 8GB RAM computer, start with a small quantized model (often 1B–3B at Q4, depending on architecture) and a 2048-token context. Keep other applications closed while loading. Larger models may fail to load or cause Windows to run out of memory. There is no hard-coded size restriction.
 
 The dashboard and model server bind to localhost (127.0.0.1) only.
