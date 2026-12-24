@@ -48,7 +48,7 @@ class Settings(BaseModel):
 
 class LaunchRequest(BaseModel):
     model_path: str
-    context: int = Field(default=4096, ge=256, le=1048576)
+    context: int = Field(default=2048, ge=256, le=1048576)
     threads: int = Field(default=0, ge=0, le=512)
     gpu_layers: int = Field(default=0, ge=0, le=999)
     port: int = Field(default=8081, ge=1024, le=65535)
@@ -111,6 +111,7 @@ def system_info():
         "ram_total_gb": round(mem.total / 1024**3, 2),
         "ram_available_gb": round(mem.available / 1024**3, 2),
         "ram_used_percent": mem.percent,
+        "suggested_context": 2048 if mem.total <= 10 * 1024**3 else 4096,
     }
 
 
@@ -142,7 +143,7 @@ def analyze_model(payload: dict):
     size_gb = model.stat().st_size / 1024**3
     available = psutil.virtual_memory().available / 1024**3
     # Heuristic only; context/KV cache and backend can materially change memory use.
-    minimum = size_gb * 1.12 + 1.5
+    minimum = size_gb * 1.15 + 2.0
     recommended = size_gb * 1.30 + 3.0
     return {
         "name": model.name,
@@ -152,7 +153,7 @@ def analyze_model(payload: dict):
         "recommended_ram_gb": round(recommended, 1),
         "available_ram_gb": round(available, 1),
         "fits_estimate": available >= minimum,
-        "warning": "הערכה גסה בלבד. Context, KV cache, ארכיטקטורה, quantization, מערכת ההפעלה ו-backend משפיעים על הצריכה בפועל."
+        "warning": "הערכה גסה ושמרנית בלבד. במחשב עם 8GB RAM מומלץ להתחיל ב-Context 2048 ולבחור מודל GGUF קטן ומכומת. Context גדול, KV cache, ארכיטקטורה, מערכת ההפעלה ו-backend עלולים להגדיל משמעותית את הצריכה."
     }
 
 
