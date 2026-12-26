@@ -1,0 +1,101 @@
+name: Build Windows EXE and Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout LLMS Runner
+        uses: actions/checkout@v4
+
+      - name: Checkout llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          path: llama.cpp-src
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build llama.cpp server (CPU x64)
+        shell: pwsh
+        run: |
+          cmake -S llama.cpp-src -B llama.cpp-src/build -A x64 -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_OPENMP=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build llama.cpp-src/build --config Release --target llama-server --parallel 2
+
+          $server = Get-ChildItem -Path llama.cpp-src/build -Filter llama-server.exe -Recurse | Select-Object -First 1
+          if (-not $server) { throw "llama-server.exe was not produced by the llama.cpp build" }
+
+          New-Item -ItemType Directory -Force -Path package/llama.cpp | Out-Null
+          Copy-Item $server.FullName package/llama.cpp/llama-server.exe
+          Get-ChildItem -Path $server.DirectoryName -Filter *.dll | ForEach-Object {
+            Copy-Item $_.FullName package/llama.cpp/
+          }
+
+          if (-not (Test-Path package/llama.cpp/llama-server.exe)) {
+            throw "Bundled llama-server.exe is missing"
+          }
+
+      - name: Install Python dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build LLMS Runner executable
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --name LLMS-Runner --add-data "static;static" main.py
+          Copy-Item -Path dist/LLMS-Runner/* -Destination package/ -Recurse -Force
+
+          if (-not (Test-Path package/LLMS-Runner.exe)) {
+            throw "LLMS-Runner.exe was not produced"
+          }
+          if (-not (Test-Path package/llama.cpp/llama-server.exe)) {
+            throw "llama.cpp runtime is missing from the package"
+          }
+
+          @"
+          LLMS Runner portable Windows x64 build
+
+          1. Extract this ZIP to a writable folder.
+          2. Run LLMS-Runner.exe.
+          3. The local dashboard opens at http://127.0.0.1:8765.
+
+          llama.cpp is bundled in the llama.cpp folder.
+          No GGUF model is included. Add your own models under %USERPROFILE%\AI-Models
+          or choose a different folder in Settings.
+          "@ | Set-Content package/START-HERE.txt
+
+          Compress-Archive -Path package/* -DestinationPath LLMS-Runner-Windows-x64.zip -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0-build-${{ github.run_number }}
+          name: LLMS Runner v0.2.0 — Windows build ${{ github.run_number }}
+          body: |
+            Portable Windows x64 build of LLMS Runner.
+
+            - Includes the LLMS Runner executable and the llama.cpp CPU server runtime.
+            - Does not include any GGUF language model.
+            - Extract the ZIP and run LLMS-Runner.exe.
+          files: LLMS-Runner-Windows-x64.zip
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
