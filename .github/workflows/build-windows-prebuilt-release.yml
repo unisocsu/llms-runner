@@ -2,8 +2,8 @@ name: Build Windows EXE (prebuilt llama.cpp) and Release
 
 on:
   push:
-    paths:
-      - .github/workflows/build-windows-prebuilt-release.yml
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
