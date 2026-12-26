@@ -242,3 +242,11 @@ async def chat(payload: dict):
         raise HTTPException(503, "שרת המודל עדיין נטען או שאינו זמין.")
     except httpx.HTTPStatusError as exc:
         raise HTTPException(exc.response.status_code, exc.response.text)
+
+
+if __name__ == "__main__":
+    import webbrowser
+    import uvicorn
+
+    threading.Timer(1.2, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
+    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="info")
