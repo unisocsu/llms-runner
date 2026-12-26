@@ -5,6 +5,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Optional
@@ -17,7 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent
-CONFIG_PATH = ROOT / "config.json"
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else ROOT
+CONFIG_PATH = APP_DIR / "config.json"
 DEFAULTS = {
     "models_dir": str(Path.home() / "AI-Models"),
     "llama_server": "",
@@ -58,6 +60,9 @@ def find_server() -> Optional[str]:
     configured = Path(config.get("llama_server", "")).expanduser()
     if configured.is_file():
         return str(configured.resolve())
+    bundled = APP_DIR / "llama.cpp" / "llama-server.exe"
+    if bundled.is_file():
+        return str(bundled.resolve())
     return shutil.which("llama-server") or shutil.which("llama-server.exe")
 
 
