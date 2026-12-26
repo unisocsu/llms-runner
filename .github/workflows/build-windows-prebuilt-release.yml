@@ -102,8 +102,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0-prebuilt-\${{ github.run_number }}
-          name: LLMS Runner v0.2.0 — Windows prebuilt llama.cpp \${{ github.run_number }}
+          tag_name: v0.2.0-prebuilt-${{ github.run_number }}
+          name: LLMS Runner v0.2.0 — Windows prebuilt llama.cpp ${{ github.run_number }}
           body: |
             Portable Windows x64 build of LLMS Runner using the official prebuilt llama.cpp CPU runtime.
 
@@ -115,4 +115,4 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: false
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
