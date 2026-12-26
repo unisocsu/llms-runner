@@ -1,0 +1,118 @@
+name: Build Windows EXE (prebuilt llama.cpp) and Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-prebuilt
+  cancel-in-progress: false
+
+jobs:
+  build-windows-prebuilt:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout LLMS Runner
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download latest official llama.cpp Windows CPU x64 release
+        shell: pwsh
+        run: |
+          $headers = @{ 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $releases = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30'
+
+          $selectedRelease = $null
+          $selectedAsset = $null
+          foreach ($release in $releases) {
+            $asset = $release.assets | Where-Object { $_.name -match '^llama-.*-bin-win-cpu-x64\.zip$' } | Select-Object -First 1
+            if ($asset) {
+              $selectedRelease = $release
+              $selectedAsset = $asset
+              break
+            }
+          }
+
+          if (-not $selectedAsset) {
+            throw 'Could not find an official llama.cpp Windows CPU x64 ZIP in the latest 30 releases.'
+          }
+
+          Write-Host "Selected llama.cpp release: $($selectedRelease.tag_name)"
+          Write-Host "Selected asset: $($selectedAsset.name)"
+          Invoke-WebRequest -Uri $selectedAsset.browser_download_url -OutFile llama-cpp-windows-x64.zip
+
+          Expand-Archive -Path llama-cpp-windows-x64.zip -DestinationPath llama-cpp-extracted -Force
+          $server = Get-ChildItem -Path llama-cpp-extracted -Filter llama-server.exe -Recurse | Select-Object -First 1
+          if (-not $server) {
+            throw 'The official archive did not contain llama-server.exe.'
+          }
+
+          New-Item -ItemType Directory -Force -Path package/llama.cpp | Out-Null
+          Copy-Item $server.FullName package/llama.cpp/llama-server.exe
+          Get-ChildItem -Path $server.DirectoryName -Filter *.dll | ForEach-Object {
+            Copy-Item $_.FullName package/llama.cpp/
+          }
+
+          if (-not (Test-Path package/llama.cpp/llama-server.exe)) {
+            throw 'Bundled llama-server.exe is missing after extraction.'
+          }
+
+          "llama.cpp release: $($selectedRelease.tag_name)" | Set-Content package/LLAMA-CPP-VERSION.txt
+          "Source asset: $($selectedAsset.name)" | Add-Content package/LLAMA-CPP-VERSION.txt
+          "Source URL: $($selectedAsset.browser_download_url)" | Add-Content package/LLAMA-CPP-VERSION.txt
+
+      - name: Install Python dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build LLMS Runner executable
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --name LLMS-Runner --add-data "static;static" main.py
+          Copy-Item -Path dist/LLMS-Runner/* -Destination package/ -Recurse -Force
+
+          if (-not (Test-Path package/LLMS-Runner.exe)) {
+            throw "LLMS-Runner.exe was not produced"
+          }
+          if (-not (Test-Path package/llama.cpp/llama-server.exe)) {
+            throw "llama.cpp runtime is missing from the package"
+          }
+
+          @"
+          LLMS Runner portable Windows x64 build
+
+          1. Extract this ZIP to a writable folder.
+          2. Run LLMS-Runner.exe.
+          3. The local dashboard opens at http://127.0.0.1:8765.
+
+          llama.cpp is bundled in the llama.cpp folder.
+          No GGUF model is included. Add your own models under %USERPROFILE%\AI-Models
+          or choose a different folder in Settings.
+          "@ | Set-Content package/START-HERE.txt
+
+          Compress-Archive -Path package/* -DestinationPath LLMS-Runner-Windows-x64-prebuilt.zip -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0-prebuilt-\${{ github.run_number }}
+          name: LLMS Runner v0.2.0 — Windows prebuilt llama.cpp \${{ github.run_number }}
+          body: |
+            Portable Windows x64 build of LLMS Runner using the official prebuilt llama.cpp CPU runtime.
+
+            - Includes the LLMS Runner executable and official llama.cpp Windows CPU x64 server runtime.
+            - Does not include any GGUF language model.
+            - The exact upstream llama.cpp release and asset are recorded in LLAMA-CPP-VERSION.txt.
+            - Extract the ZIP and run LLMS-Runner.exe.
+          files: LLMS-Runner-Windows-x64-prebuilt.zip
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
